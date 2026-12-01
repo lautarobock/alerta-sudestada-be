@@ -1,17 +1,42 @@
 // import moment from "moment";
 import moment from 'moment-timezone';
-import { ReadingData, ReadingValue } from "../api/api";
+import { AlturaMareasResponse, SeriePunto } from "../api/api";
 import { Forecast, ForecastType, Tide, TideType } from "../dao/dao";
 import { JSDOM } from 'jsdom';
 
+const ARGENTINA = 'America/Argentina/Buenos_Aires';
+const SERIE_DATE_FORMAT = 'YYYY-MM-DDTHH:mm:ss';
+
 export class Helper {
 
-    public static astronomicals(data: ReadingData): Tide[] {
-        return this.convertField(data, 'astronomica', TideType.ASTRONOMICAL);
+    public static astronomicals(data: AlturaMareasResponse): Tide[] {
+        const out: Tide[] = [];
+        for (const point of this.serie(data)) {
+            if (typeof point.prediccion !== 'number') continue;
+            const at = this.parseArgentina(point.intervalo);
+            if (!at) continue;
+            out.push({
+                moment: at,
+                type: TideType.ASTRONOMICAL,
+                value: point.prediccion,
+            });
+        }
+        return out;
     }
 
-    public static readings(data: ReadingData): Tide[] {
-        return this.convertField(data, 'lecturas', TideType.READING);
+    public static readings(data: AlturaMareasResponse): Tide[] {
+        const out: Tide[] = [];
+        for (const point of this.serie(data)) {
+            if (typeof point.altura !== 'number') continue;
+            const at = this.parseArgentina(point.fechaHora);
+            if (!at) continue;
+            out.push({
+                moment: at,
+                type: TideType.READING,
+                value: point.altura,
+            });
+        }
+        return out;
     }
 
     public static forecast(data: string): Forecast[] {
@@ -27,12 +52,16 @@ export class Helper {
         }));
     }
 
-    private static convertField(data: ReadingData, readFrom: string, type: TideType): Tide[] {
-        return ((data  as any)[readFrom] as ReadingValue[]).filter(v => v.altura !== null).map(value => ({
-            moment: moment.tz(value.fecha, 'YYYY-MM-DDTHH:mm:ss', 'America/Argentina/Buenos_Aires').toDate(),
-            type,
-            value: value.altura
-        }));
+    private static serie(data: AlturaMareasResponse): SeriePunto[] {
+        return Array.isArray(data?.serie) ? data.serie : [];
+    }
+
+    /** Local Argentina wall time. Fractional seconds are ignored. */
+    private static parseArgentina(raw: string | null | undefined): Date | null {
+        if (!raw) return null;
+        const normalized = raw.replace(/\.\d+/, '');
+        const parsed = moment.tz(normalized, SERIE_DATE_FORMAT, true, ARGENTINA);
+        return parsed.isValid() ? parsed.toDate() : null;
     }
 
     private static parseHtmlTable(html: string): string[][] {
