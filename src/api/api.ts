@@ -28,7 +28,14 @@ export class API {
     constructor() {}
 
     current() {
-        return Axios.get<AlturaMareasResponse>(this.shnAlturasUrl).then(res => res.data);
+        // nginx rejects clients that do not look like the public hidro.gov.ar page.
+        return Axios.get<AlturaMareasResponse>(this.shnAlturasUrl, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                Referer: 'https://www.hidro.gov.ar/',
+                Accept: 'application/json',
+            },
+        }).then(res => res.data);
     }
 
     forecast() {
